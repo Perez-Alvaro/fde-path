@@ -1,5 +1,5 @@
 # ==============================================================================
-# Infraestructura local - PostgreSQL (y base comentada para Odoo)
+# Infraestructura local - PostgreSQL + Redis (y base comentada para Odoo)
 # Uso:
 #   docker compose --env-file ../.env -f infra/docker-compose.yml up -d
 # ==============================================================================
@@ -19,6 +19,21 @@ services:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fde_user} -d ${POSTGRES_DB:-fde_local}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: fde_redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -45,4 +60,5 @@ services:
 
 volumes:
   pgdata:
+  redisdata:
   # odoo-web-data:

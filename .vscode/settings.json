@@ -6,9 +6,7 @@
   // Testing con pytest
   "python.testing.pytestEnabled": true,
   "python.testing.unittestEnabled": false,
-  "python.testing.pytestArgs": [
-    "practice"
-  ],
+  "python.testing.pytestArgs": ["practice"],
 
   // Formateo y linting limpio
   "editor.formatOnSave": true,
@@ -24,5 +22,7 @@
   "editor.inlineSuggest.enabled": false,
   "github.copilot.enable": {
     "*": false
-  }
+  },
+  "python-envs.defaultEnvManager": "ms-python.python:system",
+  "python.terminal.useEnvFile": true
 }

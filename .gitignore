@@ -26,3 +26,6 @@ infra/odoo-data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Documentos originales / datos sensibles reales (no subir a Git)
+inputs/
