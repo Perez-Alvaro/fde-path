@@ -16,7 +16,9 @@ fde-path/
 │   ├── motor.py                    # Motor LLM (PE2): Entrada/Salida, medición, reintento y errores
 │   ├── evaluar_pe2.py              # Evaluación de las 5 consultas PE2 + tabla de métricas
 │   ├── contracts/parte_personal.py # Contratos Pydantic v2 (PE1/PE2 + Export 23 cols + Variables)
-│   ├── prompts/extraccion_parte.txt# Plantilla de prompt separada del código
+│   ├── prompts/                    # Plantillas de prompt separadas del código
+│   │   ├── system_extraccion_parte.txt # Rol, reglas de negocio, seguridad HITL y esquema JSON
+│   │   └── user_extraccion_parte.txt   # Datos de entrada y texto crudo en <parte_crudo>
 │   ├── exporters/excel_exporter.py # Generador determinístico Excel 3 hojas (.xlsx) + CSV
 │   ├── synthetic/generar_partes.py # Generador determinístico de fixtures y ejemplo Excel/CSV
 │   └── cache/redis_cache.py        # Caché Redis opcional (Módulo 8 / extra)

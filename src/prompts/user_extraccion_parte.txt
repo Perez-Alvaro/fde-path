@@ -1,0 +1,11 @@
+DATOS DE ENTRADA DEL PARTE:
+- Legajo sintético: {id_legajo}
+- Empleado: {apellido}, {nombres}
+- Puesto: {codigo_puesto} - {puesto}
+- Centro de coste: {id_centro_coste} - {centro_coste}
+- Convenio / Diagrama / Titular: {convenio} / {diagrama} / {titular_rol}
+- Período: {fecha_inicio_periodo} al {fecha_fin_periodo}
+
+<parte_crudo>
+{texto_parte_crudo}
+</parte_crudo>

@@ -27,6 +27,7 @@ from src.contracts.parte_personal import (
     Salida,
     TipoTrasladoTemporario,
 )
+from src.evaluar_pe2 import CONSULTAS_CON_ESPERADO, evaluar_respuesta_contra_esperado
 from src.exporters.excel_exporter import (
     COLUMNAS_CAR_MNG_CABECERA,
     COLUMNAS_CAR_MNG_PARTES_DIARIOS,
@@ -35,9 +36,12 @@ from src.exporters.excel_exporter import (
 )
 from src.motor import (
     DEFAULT_ANTHROPIC_MODEL,
-    PROMPT_PATH,
+    PrecioModeloDesconocidoError,
     RespuestaCrudaLLM,
-    cargar_plantilla_prompt,
+    SYSTEM_PROMPT_PATH,
+    USER_PROMPT_PATH,
+    calcular_costo_usd,
+    cargar_plantillas_prompt,
     crear_proveedor_desde_env,
     motor,
 )
@@ -108,9 +112,11 @@ class _ProveedorMock:
         self.nombre_modelo = nombre_modelo
         self.sin_costo_directo = sin_costo_directo
         self.prompts_recibidos: list[str] = []
+        self.system_prompts_recibidos: list[str] = []
 
-    def generar(self, prompt: str) -> RespuestaCrudaLLM:
-        self.prompts_recibidos.append(prompt)
+    def generar(self, system_prompt: str, user_prompt: str) -> RespuestaCrudaLLM:
+        self.system_prompts_recibidos.append(system_prompt)
+        self.prompts_recibidos.append(user_prompt)
         item = self._respuestas.pop(0)
         if isinstance(item, Exception):
             raise item
@@ -161,14 +167,34 @@ def test_salida_y_fila_validan_reglas_de_negocio() -> None:
         )
 
 
-def test_plantilla_prompt_externa_existe_y_formatea() -> None:
-    assert PROMPT_PATH.exists()
-    plantilla = cargar_plantilla_prompt()
+def test_plantillas_system_y_user_separadas_y_sin_mezcla() -> None:
+    assert SYSTEM_PROMPT_PATH.exists()
+    assert USER_PROMPT_PATH.exists()
+    sys_txt, usr_tmpl = cargar_plantillas_prompt()
+    assert "ESQUEMA JSON OBLIGATORIO DE SALIDA" in sys_txt
+    assert "{texto_parte_crudo}" not in sys_txt
+    assert "ESQUEMA JSON OBLIGATORIO" not in usr_tmpl
+
     entrada = _entrada_base()
-    formateado = plantilla.format(**entrada.model_dump(mode="json"))
-    assert "SFI-PD-001" in formateado
-    assert entrada.id_legajo in formateado
-    assert "Franco Gozado" in formateado
+    user_msg = usr_tmpl.format(**entrada.model_dump(mode="json"))
+    assert "SFI-PD-001" in user_msg
+    assert entrada.id_legajo in user_msg
+    assert "<parte_crudo>" in user_msg
+
+    mock = _ProveedorMock([
+        RespuestaCrudaLLM(
+            texto=_salida_json_valido(),
+            tokens_entrada=100,
+            tokens_salida=50,
+            modelo="claude-haiku-4-5-20251001",
+            proveedor="anthropic",
+        )
+    ], nombre_proveedor="anthropic", nombre_modelo="claude-haiku-4-5-20251001", sin_costo_directo=False)
+    res = motor(entrada, proveedor=mock)
+    assert "salida" in res
+    assert "REGLAS DE CLASIFICACIÓN" in mock.system_prompts_recibidos[0]
+    assert entrada.texto_parte_crudo in mock.prompts_recibidos[0]
+    assert entrada.texto_parte_crudo not in mock.system_prompts_recibidos[0]
 
 
 def test_motor_flujo_exitoso_local_y_cloud() -> None:
@@ -319,6 +345,64 @@ def test_crear_proveedor_default_anthropic_y_costo_haiku(monkeypatch) -> None:
         ),
     )
     assert res_haiku["costo_usd"] == pytest.approx(6.00)  # $1.00 in + $5.00 out
+
+
+def test_modelo_sin_tarifa_falla_y_no_devuelve_cero(monkeypatch) -> None:
+    with pytest.raises(PrecioModeloDesconocidoError, match="no tiene precio publicado"):
+        calcular_costo_usd("modelo-desconocido-xyz", 1000, 500, sin_costo_directo=False)
+
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("LLM_MODEL", "modelo-inexistente-999")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-key-123")
+    from src.motor import ConfiguracionProveedorError
+    with pytest.raises(ConfiguracionProveedorError, match="no tiene precio publicado"):
+        crear_proveedor_desde_env()
+
+    res_err = motor(
+        _entrada_base(),
+        proveedor=_ProveedorMock(
+            [RespuestaCrudaLLM(texto=_salida_json_valido(), tokens_entrada=100, tokens_salida=50, modelo="modelo-sin-tarifa", proveedor="openai")],
+            nombre_proveedor="openai",
+            nombre_modelo="modelo-sin-tarifa",
+            sin_costo_directo=False,
+        ),
+    )
+    assert res_err["error"]["tipo"] == "pricing_error"
+
+
+def test_evaluador_kpi_separa_extraccion_y_reglas() -> None:
+    _, entrada, esperado = CONSULTAS_CON_ESPERADO[0]
+    res_mock = {
+        "salida": {
+            "categoria": "parte_valido",
+            "resumen_interpretacion": "Jornada 12h + Franco Gozado.",
+            "requiere_humano": False,
+            "confianza": 0.95,
+            "alertas_hitl": [],
+            "filas_diarias": [
+                {
+                    "fecha": "2026-10-16",
+                    "h_inicio": "08:00",
+                    "h_hasta": "20:00",
+                    "hs_trab": 12.0,
+                    "e_50": 0.0,
+                    "equipo": "EQ-101",
+                    "adicional_por_zona": True,
+                },
+                {
+                    "fecha": "2026-10-17",
+                    "hs_trab": 0.0,
+                    "franco": "Franco Gozado",
+                },
+            ],
+        },
+        "intentos": 1,
+    }
+    ev = evaluar_respuesta_contra_esperado(entrada, res_mock, esperado)
+    assert ev["esquema_ok"] is True
+    assert ev["reintentos_ok"] is True
+    assert ev["exactitud_extraccion_pct"] == 100.0
+    assert ev["exactitud_reglas_pct"] == 100.0
 
 
 def test_exportador_excel_3_hojas_y_csv_con_hitl(tmp_path: Path) -> None:

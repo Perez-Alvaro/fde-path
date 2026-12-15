@@ -34,7 +34,8 @@ from src.contracts.parte_personal import (
 
 logger = logging.getLogger(__name__)
 
-PROMPT_PATH = _REPO_ROOT / "src" / "prompts" / "extraccion_parte.txt"
+SYSTEM_PROMPT_PATH = _REPO_ROOT / "src" / "prompts" / "system_extraccion_parte.txt"
+USER_PROMPT_PATH = _REPO_ROOT / "src" / "prompts" / "user_extraccion_parte.txt"
 DEFAULT_ANTHROPIC_MODEL = "claude-haiku-4-5-20251001"
 
 # Precios publicados (USD por 1M de tokens: entrada, salida)
@@ -67,6 +68,10 @@ class ConfiguracionProveedorError(RuntimeError):
     """Se lanza cuando falta una API key o configuración válida para el proveedor elegido."""
 
 
+class PrecioModeloDesconocidoError(ValueError):
+    """Se lanza cuando un modelo pago/cloud no tiene tarifa cargada en PRECIOS_POR_MILLON_TOKENS."""
+
+
 class RespuestaCrudaLLM(BaseModel):
     """Respuesta cruda normalizada entre distintos proveedores LLM."""
 
@@ -84,14 +89,22 @@ class ProveedorLLM(Protocol):
     nombre_modelo: str
     sin_costo_directo: bool
 
-    def generar(self, prompt: str) -> RespuestaCrudaLLM:
-        """Envía el prompt al modelo y retorna texto crudo + uso real de tokens."""
+    def generar(self, system_prompt: str, user_prompt: str) -> RespuestaCrudaLLM:
+        """Envía prompts separados (system + user) al modelo y retorna texto crudo + usage."""
         ...
 
 
-def cargar_plantilla_prompt(path: Path = PROMPT_PATH) -> str:
-    """Lee la plantilla de prompt desde disco (separada del código del motor)."""
+def cargar_plantilla_prompt(path: Path = USER_PROMPT_PATH) -> str:
+    """Lee una plantilla de prompt desde disco (separada del código del motor)."""
     return path.read_text(encoding="utf-8")
+
+
+def cargar_plantillas_prompt(
+    system_path: Path = SYSTEM_PROMPT_PATH,
+    user_path: Path = USER_PROMPT_PATH,
+) -> tuple[str, str]:
+    """Lee las plantillas separadas de sistema (reglas) y usuario (datos del parte)."""
+    return cargar_plantilla_prompt(system_path), cargar_plantilla_prompt(user_path)
 
 
 def limpiar_json_crudo(texto: str) -> str:
@@ -110,16 +123,23 @@ def calcular_costo_usd(
     *,
     sin_costo_directo: bool = False,
 ) -> tuple[float, float]:
-    """Calcula (costo_real_usd, costo_equivalente_gpt4o_mini_usd) a partir de tokens reales."""
+    """Calcula (costo_real_usd, costo_equivalente_gpt4o_mini_usd); falla si falta tarifa cloud."""
     p_in_ref, p_out_ref = PRECIOS_POR_MILLON_TOKENS["gpt-4o-mini"]
     costo_ref = round(
         (tokens_entrada / 1_000_000) * p_in_ref + (tokens_salida / 1_000_000) * p_out_ref,
         6,
     )
-    if sin_costo_directo or modelo.startswith("ai/gemma"):
+    if sin_costo_directo:
         return 0.0, costo_ref
 
-    p_in, p_out = PRECIOS_POR_MILLON_TOKENS.get(modelo, (0.0, 0.0))
+    if modelo not in PRECIOS_POR_MILLON_TOKENS:
+        logger.error("Modelo '%s' sin tarifa publicada en PRECIOS_POR_MILLON_TOKENS.", modelo)
+        raise PrecioModeloDesconocidoError(
+            f"El modelo '{modelo}' no tiene precio publicado en PRECIOS_POR_MILLON_TOKENS. "
+            "Cargá su tarifa por 1M de tokens antes de medir costos."
+        )
+
+    p_in, p_out = PRECIOS_POR_MILLON_TOKENS[modelo]
     costo_real = round(
         (tokens_entrada / 1_000_000) * p_in + (tokens_salida / 1_000_000) * p_out,
         6,
@@ -163,10 +183,13 @@ class ProveedorOpenAICompatible:
             max_retries=0,
         )
 
-    def generar(self, prompt: str) -> RespuestaCrudaLLM:
+    def generar(self, system_prompt: str, user_prompt: str) -> RespuestaCrudaLLM:
         kwargs: dict[str, Any] = {
             "model": self.nombre_modelo,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
             "temperature": 0.0,
         }
         if self.nombre_proveedor in {"openai", "local", "groq", "gemini"}:
@@ -207,11 +230,12 @@ class ProveedorAnthropic:
         self.sin_costo_directo = False
         self._client = anthropic.Anthropic(api_key=api_key, timeout=timeout_s, max_retries=0)
 
-    def generar(self, prompt: str) -> RespuestaCrudaLLM:
+    def generar(self, system_prompt: str, user_prompt: str) -> RespuestaCrudaLLM:
         resp = self._client.messages.create(
             model=self.nombre_modelo,
             max_tokens=2048,
-            messages=[{"role": "user", "content": prompt}],
+            system=system_prompt,
+            messages=[{"role": "user", "content": user_prompt}],
         )
         partes_texto = [
             getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text"
@@ -236,6 +260,14 @@ def _es_key_valida(valor: Optional[str]) -> bool:
     return bool(low) and not any(p in low for p in _PLACEHOLDER_PATTERNS)
 
 
+def _validar_tarifa_modelo_cloud(modelo: str) -> str:
+    if modelo not in PRECIOS_POR_MILLON_TOKENS:
+        raise ConfiguracionProveedorError(
+            f"El modelo cloud '{modelo}' no tiene precio publicado en PRECIOS_POR_MILLON_TOKENS."
+        )
+    return modelo
+
+
 def crear_proveedor_desde_env() -> ProveedorLLM:
     """Construye el proveedor LLM desde variables de entorno (default: anthropic)."""
     load_dotenv(_REPO_ROOT / ".env", override=False)
@@ -256,33 +288,36 @@ def crear_proveedor_desde_env() -> ProveedorLLM:
         key = os.getenv("GEMINI_API_KEY")
         if not _es_key_valida(key):
             raise ConfiguracionProveedorError("Falta GEMINI_API_KEY válida en el entorno (.env).")
+        modelo = _validar_tarifa_modelo_cloud((os.getenv("LLM_MODEL") or "gemini-2.5-flash-lite").strip())
         return ProveedorOpenAICompatible(
             nombre_proveedor="gemini",
-            nombre_modelo=(os.getenv("LLM_MODEL") or "gemini-2.5-flash").strip(),
+            nombre_modelo=modelo,
             api_key=key.strip(),
             base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-            sin_costo_directo=True,
+            sin_costo_directo=False,
         )
 
     if provider == "groq":
         key = os.getenv("GROQ_API_KEY")
         if not _es_key_valida(key):
             raise ConfiguracionProveedorError("Falta GROQ_API_KEY válida en el entorno (.env).")
+        modelo = _validar_tarifa_modelo_cloud((os.getenv("LLM_MODEL") or "llama-3.3-70b-versatile").strip())
         return ProveedorOpenAICompatible(
             nombre_proveedor="groq",
-            nombre_modelo=(os.getenv("LLM_MODEL") or "llama-3.3-70b-versatile").strip(),
+            nombre_modelo=modelo,
             api_key=key.strip(),
             base_url="https://api.groq.com/openai/v1",
-            sin_costo_directo=True,
+            sin_costo_directo=False,
         )
 
     if provider == "openai":
         key = os.getenv("OPENAI_API_KEY")
         if not _es_key_valida(key):
             raise ConfiguracionProveedorError("Falta OPENAI_API_KEY válida en el entorno (.env).")
+        modelo = _validar_tarifa_modelo_cloud((os.getenv("LLM_MODEL") or "gpt-4o-mini").strip())
         return ProveedorOpenAICompatible(
             nombre_proveedor="openai",
-            nombre_modelo=(os.getenv("LLM_MODEL") or "gpt-4o-mini").strip(),
+            nombre_modelo=modelo,
             api_key=key.strip(),
             base_url=os.getenv("OPENAI_BASE_URL") or None,
             sin_costo_directo=False,
@@ -294,9 +329,10 @@ def crear_proveedor_desde_env() -> ProveedorLLM:
             raise ConfiguracionProveedorError(
                 "Falta ANTHROPIC_API_KEY válida en el entorno (.env)."
             )
+        modelo = _validar_tarifa_modelo_cloud((os.getenv("LLM_MODEL") or DEFAULT_ANTHROPIC_MODEL).strip())
         return ProveedorAnthropic(
             api_key=key.strip(),
-            nombre_modelo=(os.getenv("LLM_MODEL") or DEFAULT_ANTHROPIC_MODEL).strip(),
+            nombre_modelo=modelo,
         )
 
     raise ConfiguracionProveedorError(
@@ -305,7 +341,9 @@ def crear_proveedor_desde_env() -> ProveedorLLM:
 
 
 def _mapear_error_api(exc: Exception) -> ErrorEstructuradoMotor:
-    """Traduce excepciones de red/cuota/autenticación a ErrorEstructuradoMotor."""
+    """Traduce excepciones de red/cuota/autenticación/tarifa a ErrorEstructuradoMotor."""
+    if isinstance(exc, PrecioModeloDesconocidoError):
+        return ErrorEstructuradoMotor(tipo="pricing_error", mensaje=str(exc))
     if isinstance(exc, ConfiguracionProveedorError):
         return ErrorEstructuradoMotor(tipo="config_error", mensaje=str(exc))
     if isinstance(exc, (openai.RateLimitError, anthropic.RateLimitError)):
@@ -342,13 +380,44 @@ def _mapear_error_api(exc: Exception) -> ErrorEstructuradoMotor:
     )
 
 
+def _armar_respuesta_error(
+    error: ErrorEstructuradoMotor,
+    *,
+    modelo: str,
+    proveedor: str,
+    tokens_in: int,
+    tokens_out: int,
+    latencia_ms: float,
+    intentos: int,
+    sin_costo_directo: bool,
+) -> dict[str, Any]:
+    """Serializa un error estructurado asegurando que nunca oculte falta de tarifa."""
+    try:
+        costo_real, costo_ref = calcular_costo_usd(
+            modelo, tokens_in, tokens_out, sin_costo_directo=sin_costo_directo
+        )
+    except PrecioModeloDesconocidoError:
+        costo_real, costo_ref = 0.0, 0.0
+    return {
+        "error": error.model_dump(mode="json"),
+        "tokens": {"tokens_entrada": tokens_in, "tokens_salida": tokens_out},
+        "costo_usd": costo_real,
+        "costo_equivalente_gpt4o_mini_usd": costo_ref,
+        "latencia_ms": latencia_ms,
+        "intentos": intentos,
+        "modelo": modelo,
+        "proveedor": proveedor,
+    }
+
+
 def motor(
     entrada: Entrada,
     *,
     proveedor: Optional[ProveedorLLM] = None,
-    prompt_path: Path = PROMPT_PATH,
+    system_prompt_path: Path = SYSTEM_PROMPT_PATH,
+    user_prompt_path: Path = USER_PROMPT_PATH,
 ) -> dict[str, Any]:
-    """Ejecuta el motor LLM real con validación Salida, medición y 1 reintento."""
+    """Ejecuta el motor LLM real con prompts system/user separados, Salida y 1 reintento."""
     inicio = time.perf_counter()
     tokens_in_total = 0
     tokens_out_total = 0
@@ -361,56 +430,49 @@ def motor(
         modelo_usado = llm.nombre_modelo
         proveedor_usado = llm.nombre_proveedor
         sin_costo_directo = llm.sin_costo_directo
-        plantilla = cargar_plantilla_prompt(prompt_path)
+        # Falla temprano si el modelo pago no tiene tarifa cargada
+        calcular_costo_usd(modelo_usado, 0, 0, sin_costo_directo=sin_costo_directo)
+        system_prompt, user_template = cargar_plantillas_prompt(system_prompt_path, user_prompt_path)
     except Exception as exc:
         latencia_ms = round((time.perf_counter() - inicio) * 1000, 1)
-        err = _mapear_error_api(exc)
-        return {
-            "error": err.model_dump(mode="json"),
-            "tokens": {"tokens_entrada": 0, "tokens_salida": 0},
-            "costo_usd": 0.0,
-            "costo_equivalente_gpt4o_mini_usd": 0.0,
-            "latencia_ms": latencia_ms,
-            "intentos": 0,
-            "modelo": modelo_usado,
-            "proveedor": proveedor_usado,
-        }
+        return _armar_respuesta_error(
+            _mapear_error_api(exc),
+            modelo=modelo_usado,
+            proveedor=proveedor_usado,
+            tokens_in=0,
+            tokens_out=0,
+            latencia_ms=latencia_ms,
+            intentos=0,
+            sin_costo_directo=True,
+        )
 
     datos_entrada = entrada.model_dump(mode="json")
-    prompt_actual = plantilla.format(**datos_entrada)
+    user_prompt_base = user_template.format(**datos_entrada)
+    user_prompt_actual = user_prompt_base
     campos_fallidos_previos: list[str] = []
 
     for intento in (1, 2):
         try:
-            resp = llm.generar(prompt_actual)
+            resp = llm.generar(system_prompt, user_prompt_actual)
         except (
             openai.APIError,
             anthropic.APIError,
             ConfiguracionProveedorError,
+            PrecioModeloDesconocidoError,
             ConnectionError,
             TimeoutError,
         ) as exc:
             latencia_ms = round((time.perf_counter() - inicio) * 1000, 1)
-            costo_real, costo_ref = calcular_costo_usd(
-                modelo_usado,
-                tokens_in_total,
-                tokens_out_total,
+            return _armar_respuesta_error(
+                _mapear_error_api(exc),
+                modelo=modelo_usado,
+                proveedor=proveedor_usado,
+                tokens_in=tokens_in_total,
+                tokens_out=tokens_out_total,
+                latencia_ms=latencia_ms,
+                intentos=intento,
                 sin_costo_directo=sin_costo_directo,
             )
-            err = _mapear_error_api(exc)
-            return {
-                "error": err.model_dump(mode="json"),
-                "tokens": {
-                    "tokens_entrada": tokens_in_total,
-                    "tokens_salida": tokens_out_total,
-                },
-                "costo_usd": costo_real,
-                "costo_equivalente_gpt4o_mini_usd": costo_ref,
-                "latencia_ms": latencia_ms,
-                "intentos": intento,
-                "modelo": modelo_usado,
-                "proveedor": proveedor_usado,
-            }
 
         tokens_in_total += resp.tokens_entrada
         tokens_out_total += resp.tokens_salida
@@ -446,8 +508,8 @@ def motor(
                 campos_fallidos_previos,
             )
             if intento == 1:
-                prompt_actual = (
-                    f"{plantilla.format(**datos_entrada)}\n\n"
+                user_prompt_actual = (
+                    f"{user_prompt_base}\n\n"
                     "CORRECCIÓN OBLIGATORIA (intento previo inválido):\n"
                     f"Fallaron exactamente estos campos/reglas: {campos_fallidos_previos}.\n"
                     f"Tu respuesta previa fue:\n{resp.texto}\n\n"
@@ -455,30 +517,21 @@ def motor(
                 )
 
     latencia_ms = round((time.perf_counter() - inicio) * 1000, 1)
-    costo_real, costo_ref = calcular_costo_usd(
-        modelo_usado,
-        tokens_in_total,
-        tokens_out_total,
-        sin_costo_directo=sin_costo_directo,
-    )
     err = ErrorEstructuradoMotor(
         tipo="validation_error",
         mensaje="La salida del modelo no superó la validación Pydantic tras 1 reintento.",
         campos_fallidos=campos_fallidos_previos,
     )
-    return {
-        "error": err.model_dump(mode="json"),
-        "tokens": {
-            "tokens_entrada": tokens_in_total,
-            "tokens_salida": tokens_out_total,
-        },
-        "costo_usd": costo_real,
-        "costo_equivalente_gpt4o_mini_usd": costo_ref,
-        "latencia_ms": latencia_ms,
-        "intentos": 2,
-        "modelo": modelo_usado,
-        "proveedor": proveedor_usado,
-    }
+    return _armar_respuesta_error(
+        err,
+        modelo=modelo_usado,
+        proveedor=proveedor_usado,
+        tokens_in=tokens_in_total,
+        tokens_out=tokens_out_total,
+        latencia_ms=latencia_ms,
+        intentos=2,
+        sin_costo_directo=sin_costo_directo,
+    )
 
 
 def _ejecutar_demo_error(ejemplo: Entrada) -> dict[str, Any]:
@@ -512,7 +565,7 @@ def _ejecutar_demo_error(ejemplo: Entrada) -> dict[str, Any]:
                 "{json_malformado_sin_cierre",
             ]
 
-        def generar(self, prompt: str) -> RespuestaCrudaLLM:
+        def generar(self, system_prompt: str, user_prompt: str) -> RespuestaCrudaLLM:
             return RespuestaCrudaLLM(
                 texto=self._respuestas.pop(0),
                 tokens_entrada=650,
