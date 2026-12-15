@@ -214,3 +214,16 @@ class RagChunkContrato(BaseModel):
 4. **Reglas de viandas y horas:** `8 hs` → **1 vianda**; `12 hs` o `> 10 hs` → **2 viandas**. Diagramas `14×7`, `10×5`, `8×4`; quienes tienen tag `"permanencia"` trabajan `7×7` y cobran un bonificado exclusivo (pudiendo figurar 12 hs y `"permanencia"` en *Observaciones*). Franja `08–20 hs` diurna común vs. `20–08 hs` nocturna con bonificación (acumulable con permanencia). Feriados trabajados se cobran doble (`100%`). Permanencia cobra `2 viandas + ½ vianda` (`Des/Mer` = media vianda). Parametrizar bonificaciones en variables para simular escenarios.
 5. **Datos que faltan en el papel:** por falta de retroalimentación, Data Entry copia el registro anterior (horas y datos); ante horas extra no contempladas por falta de registro, el empleado debe notificar y argumentar ante RRHH o no se rectifican.
 6. **Roles y alcance:** **Operario** carga al **Supervisor**; **Data Entry** lee y registra en Meta4; **Supervisor** (también full time con viandas/bonos) revisa/aprueba novedades y su propio parte lo revisa el **Jefe de Área** antes de RRHH. Jefes y Gerentes usan un sistema aparte (este flujo aplica a convenio jerárquico / personal petrolero jerárquico).
+
+---
+
+## Anexo D · Retrospectiva PO y Artefactos de Negocio (`14/12/2026`)
+
+*Actualización confirmada tras revisar las pantallas HTML reales de carga/variables y el formato `Export` (manteniendo anonimidad total con datos ficticios de San Francisco Internacional):*
+
+1. **Volumen y tiempos medidos reales:** en el distrito piloto procesan **~400 partes/mes** (**~700 partes/mes** entre los dos distritos operativos), demandando **10 días hábiles × 10 hs efectivas = 100 hs-hombre/mes** (**4 partes/hora = 15 min/parte**).
+2. **Estado real de integración con Meta4:** Data Entry carga **manualmente** en el sistema; el archivo `Export` proviene de exportar *desde* el sistema hacia Excel, no de importación directa habilitada hoy. Involucrar a TI queda como etapa posterior una vez validado el piloto en Excel.
+3. **Objetivo en 3 etapas Excel (`.xlsx` de 3 hojas + CSV):**
+   - **Etapa 1 (`Parte_Digitalizado`):** transcribir el parte manuscrito `SFI-PD-001` al formato digital de pantalla (`Fecha`, `H. Inicio`, `H. Hasta`, `hs Trab`, `E 50`, `Fdo/FT`: `Feriado` | `Fco Trabajado`, `Franco`: `0` | `Franco Gozado`, `Desar/Perm`: `Desarraigo` | `Permanencia`, `Equipo`, `Viaje`, `Comentario`).
+   - **Etapa 2 (`Export` 23 cols + CSV):** agrupar en los 3 bloques exactos (`CAR_ROL_TAREAS_JOB`, `CAR_MNG_PARTES_DIARIOS` con col. 16 `Adicional por Zona` y col. 17 `Traslado`, y `CAR_MNG_CABECERA_PARTE_DIARIO`).
+   - **Etapa 3 (`Resumen_Variables`):** consolidar totales bajo el vocabulario de `VARIABLES` (`Tiempo de Viaje`, `Traslado Temporario 20%`, `Traslado Temporario 10%`, `Horas Extras al 50%`, `Horas extras nocturnas al 50%`, `Horas Extras Nocturnas al 100%`, `Horas Extras al 100%`, `Feriado Nacional Pago`, `Hs Franco trabajado`).

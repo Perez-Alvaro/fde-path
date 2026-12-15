@@ -2,15 +2,28 @@
 
 import json
 import random
+from datetime import date
 from pathlib import Path
+from typing import Optional
 
 from src.contracts.parte_personal import (
+    CategoriaParte,
     ConvenioTipo,
+    DesarraigoOPermanencia,
+    DiagramaTrabajo,
+    Entrada,
+    EstadoFranco,
+    FeriadoOFrancoTrabajado,
+    FilaCargaParte,
     PartePersonalContrato,
     Quincena,
     RagChunkContrato,
     RegistroDiario,
+    RolTitular,
+    Salida,
+    TipoTrasladoTemporario,
 )
+from src.exporters.excel_exporter import exportar_excel_3_hojas
 
 NOMBRES_FICTICIOS = [
     ("Martín Ezequiel Gómez", "7104", "Mantenimiento"),
@@ -139,11 +152,84 @@ def guardar_dataset_sintetico(
     return dataset_partes, chunks
 
 
+def generar_ejemplo_pipeline_3_hojas(
+    output_dir: Path = Path("data/synthetic"),
+) -> tuple[Path, Optional[Path]]:
+    """Genera un Excel de 3 hojas y CSV 23 cols 100% ficticios para demo del pipeline."""
+
+    entrada = Entrada(
+        id_legajo="7104",
+        apellido="Gómez",
+        nombres="Martín Ezequiel",
+        codigo_puesto="MEC",
+        puesto="Técnico Mecánico Especializado",
+        id_centro_coste="CC-1001",
+        centro_coste="Taller Base Norte",
+        convenio=ConvenioTipo.BASE,
+        diagrama=DiagramaTrabajo.D14X7,
+        titular_rol=RolTitular.OPERARIO,
+        fecha_inicio_periodo=date(2026, 10, 16),
+        fecha_fin_periodo=date(2026, 11, 15),
+        texto_parte_crudo=(
+            "Parte SFI-PD-001 ficticio: 16/10 08:00-20:00 (12h EQ-101), "
+            "17/10 Franco Gozado, 18/10 20:00-08:00 Feriado (12h EQ-102 + 1.5h viaje)."
+        ),
+    )
+    salida = Salida(
+        categoria=CategoriaParte.PARTE_VALIDO,
+        resumen_interpretacion="Parte SFI-PD-001 sintético validado con jornada diurna, franco gozado y feriado nocturno.",
+        requiere_humano=False,
+        confianza=0.96,
+        filas_diarias=[
+            FilaCargaParte(
+                fecha=date(2026, 10, 16),
+                h_inicio="08:00",
+                h_hasta="20:00",
+                hs_trab=12.0,
+                e_50=4.0,
+                equipo="EQ-101",
+                adicional_por_zona=True,
+                comentario="Mantenimiento preventivo bomba hidráulica",
+            ),
+            FilaCargaParte(
+                fecha=date(2026, 10, 17),
+                hs_trab=0.0,
+                franco=EstadoFranco.FRANCO_GOZADO,
+                equipo="EQ-101",
+                comentario="Franco Gozado",
+            ),
+            FilaCargaParte(
+                fecha=date(2026, 10, 18),
+                h_inicio="20:00",
+                h_hasta="08:00",
+                hs_trab=12.0,
+                fdo_ft=FeriadoOFrancoTrabajado.FERIADO,
+                desar_perm=DesarraigoOPermanencia.PERMANENCIA,
+                equipo="EQ-102",
+                viaje=1.5,
+                traslado_temporario=TipoTrasladoTemporario.PORC_20,
+                comentario="Guardia feriado en turno nocturno",
+            ),
+        ],
+    )
+    xlsx_path = output_dir / "ejemplo_pipeline_3_hojas.xlsx"
+    csv_path = output_dir / "ejemplo_export_23cols.csv"
+    return exportar_excel_3_hojas(
+        entrada,
+        salida,
+        xlsx_path,
+        csv_path=csv_path,
+        aprobado_hitl=True,
+    )
+
+
 if __name__ == "__main__":
     out_dir = Path("data/synthetic")
     dataset_partes, chunks = guardar_dataset_sintetico(output_dir=out_dir)
+    xlsx_path, csv_path = generar_ejemplo_pipeline_3_hojas(output_dir=out_dir)
 
     print(f"Fixtures generados en {out_dir / 'partes_ficticios.json'} y {out_dir / 'rag_chunks.jsonl'}")
+    print(f"Pipeline Excel 3 hojas generado en {xlsx_path} y CSV en {csv_path}")
     print("\nEjemplo JSON validado (1er parte):")
     print(dataset_partes[0].model_dump_json(indent=2)[:900], "...\n")
 

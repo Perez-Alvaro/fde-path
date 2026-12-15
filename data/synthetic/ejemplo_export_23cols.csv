@@ -1,0 +1,4 @@
+﻿Fecha de Parte Diario,Horas Trabajadas,Horas extras al 50,Horas extras al 100,Horas Nocturnas,Horas Nocturna al 50,Horas Nocturna al 100,Horas Franco,Feriado Nacional,Dias de Franco,Franco Gozado,Id Rol de Tarea,Vianda Desayuno,Vianda Alm/Cena,Vianda Acta,Adicional por Zona,Traslado,Guardia Pasiva,Id Equipo,Id Yacimiento,Tiempo de Viaje,Id Cliente,Comentario
+16/10/2026 00:00:00,12.0,4.0,,,,,,,,,MEC,,1.0,1.0,1.0,,,EQ-101,000,0.0,0,Mantenimiento preventivo bomba hidráulica
+17/10/2026 00:00:00,,,,,,,,,,1.0,MEC,,,,,,,EQ-101,000,0.0,0,Franco Gozado
+18/10/2026 00:00:00,12.0,,,,,12.0,,1.0,,,MEC,0.5,1.0,1.0,,1.0,,EQ-102,000,1.5,0,Guardia feriado en turno nocturno

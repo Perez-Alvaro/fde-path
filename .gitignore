@@ -19,7 +19,6 @@ htmlcov/
 
 # Docker / Datos locales
 infra/pgdata/
-infra/odoo-data/
 
 # IDEs y Sistema Operativo
 .vscode/*.log

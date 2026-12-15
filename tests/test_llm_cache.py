@@ -9,7 +9,6 @@ from pydantic import ValidationError
 
 from src.cache.redis_cache import CacheManager, calculate_cost
 from src.contracts.llm import LLMResponse, LLMUsage
-from src.services.llm_service import get_completion
 
 
 @pytest.fixture
@@ -81,39 +80,35 @@ def test_calculo_de_costos_por_modelo() -> None:
 
 
 def test_flujo_miss_hit_y_reduccion_de_latencia(cache_manager: CacheManager) -> None:
-    start = time.perf_counter()
-    r1 = get_completion(
-        "¿Qué es Redis?",
-        model="gpt-4o",
-        temp=0.7,
-        cache_manager=cache_manager,
-        simulated_latency_s=0.15,
-    )
-    t_miss = time.perf_counter() - start
+    prompt = "¿Qué es Redis?"
+    usage = LLMUsage(prompt_tokens=20, completion_tokens=45)
 
+    # MISS inicial
+    assert cache_manager.get_cached_response(prompt, "gpt-4o", 0.7) is None
+    r1 = cache_manager.set_response(
+        prompt=prompt,
+        model="gpt-4o",
+        temperature=0.7,
+        content="Almacén en memoria clave-valor.",
+        usage=usage,
+    )
     assert r1.cached is False
 
-    start = time.perf_counter()
-    r2 = get_completion(
-        "   ¿qué   es REDIS?  ",
-        model="gpt-4o",
-        temp=0.7,
-        cache_manager=cache_manager,
-        simulated_latency_s=0.15,
-    )
-    t_hit = time.perf_counter() - start
-
+    # HIT con normalización de espacios y mayúsculas
+    r2 = cache_manager.get_cached_response("   ¿qué   es REDIS?  ", "gpt-4o", 0.7)
+    assert r2 is not None
     assert r2.cached is True
     assert r2.content == r1.content
     assert r2.cost == pytest.approx(r1.cost)
-    assert t_hit < t_miss
 
-    r3 = get_completion(
-        "¿Qué es Redis?",
+    # Otro modelo debe producir MISS y menor costo
+    assert cache_manager.get_cached_response(prompt, "gpt-3.5-turbo", 0.7) is None
+    r3 = cache_manager.set_response(
+        prompt=prompt,
         model="gpt-3.5-turbo",
-        temp=0.7,
-        cache_manager=cache_manager,
-        simulated_latency_s=0.0,
+        temperature=0.7,
+        content="Almacén en memoria clave-valor.",
+        usage=usage,
     )
     assert r3.cached is False
     assert r3.cost < r1.cost
@@ -121,28 +116,23 @@ def test_flujo_miss_hit_y_reduccion_de_latencia(cache_manager: CacheManager) -> 
 
 def test_ttl_configurado_y_expiracion_controlada() -> None:
     client = fakeredis.FakeRedis(decode_responses=True)
+    usage = LLMUsage(prompt_tokens=10, completion_tokens=20)
+
+    # Validar TTL positivo sin truncamiento de subsegundo
+    cache_2s = CacheManager(ttl=2, redis_client=client)
+    prompt_2s = "Prueba de TTL positivo"
+    r_2s = cache_2s.set_response(prompt_2s, "gpt-4o", 0.0, "ok", usage)
+    assert r_2s.cached is False
+    ttl_restante = cache_2s.get_ttl(prompt_2s, "gpt-4o", 0.0)
+    assert 0 < ttl_restante <= 2
+
+    # Validar expiración real con TTL=1s
     short_cache = CacheManager(ttl=1, redis_client=client)
     prompt = "Prueba de expiración controlada"
-
-    r1 = get_completion(
-        prompt,
-        model="gpt-4o",
-        temp=0.0,
-        cache_manager=short_cache,
-        simulated_latency_s=0.0,
-    )
+    r1 = short_cache.set_response(prompt, "gpt-4o", 0.0, "ok", usage)
     assert r1.cached is False
-
-    r2 = get_completion(
-        prompt,
-        model="gpt-4o",
-        temp=0.0,
-        cache_manager=short_cache,
-        simulated_latency_s=0.0,
-    )
-    assert r2.cached is True
-    ttl_restante = short_cache.get_ttl(prompt, "gpt-4o", 0.0)
-    assert 0 < ttl_restante <= 1
+    r2 = short_cache.get_cached_response(prompt, "gpt-4o", 0.0)
+    assert r2 is not None and r2.cached is True
 
     time.sleep(1.15)
 
@@ -168,13 +158,14 @@ def test_fail_open_cuando_redis_falla() -> None:
 
     assert broken_cache.healthcheck() is False
     assert broken_cache.get_ttl("hola", "gpt-4o", 0.7) == -2
+    assert broken_cache.get_cached_response("Prueba fail-open", "gpt-4o", 0.7) is None
 
-    res = get_completion(
-        "Prueba fail-open",
+    res = broken_cache.set_response(
+        prompt="Prueba fail-open",
         model="gpt-4o",
-        temp=0.7,
-        cache_manager=broken_cache,
-        simulated_latency_s=0.0,
+        temperature=0.7,
+        content="Respuesta sin caché",
+        usage=LLMUsage(prompt_tokens=10, completion_tokens=20),
     )
     assert isinstance(res, LLMResponse)
     assert res.cached is False

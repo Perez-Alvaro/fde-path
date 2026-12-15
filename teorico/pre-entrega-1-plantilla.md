@@ -1,6 +1,6 @@
 # Pre-Entrega 1: Ficha de diseño del caso
 
-**Empresa de Servicios Petroleros — RRHH / Mantenimiento** · Partes Diarios (`Meta4`) · **Perez, Álvaro** · `06/12/2026`
+**Empresa de Servicios Petroleros — RRHH / Mantenimiento** · Partes Diarios (`Meta4` / Excel 3 hojas) · **Perez, Álvaro** · `14/12/2026`
 
 ---
 
@@ -8,78 +8,76 @@
 
 ### 1.1 Descripción del caso
 
-- **Proceso:** Digitalización de partes quincenales manuscritos (`SFI-PD-001`) y cálculo/exportación de horas normales, extras, nocturnas, feriados, francos, permanencia y viandas para el cierre (`16 al 15`) en Meta4.
-- **Empresa:** Empresa de Servicios Petroleros — RRHH / Liquidación sobre personal de convenio y petrolero jerárquico (Mantenimiento y operación; Jefes y Gerentes usan un sistema aparte).
-- **Quién lo hace hoy:** Cadena **Operario → Supervisor / Jefe de Área → Data Entry (RRHH)** en Meta4 (sistema que admite importación CSV).
-- **Problema actual:** El error en papel es bajo (**1%–2%**), pero Data Entry tipea a mano **500 legajos cada 15 días**, concentrando errores de carga, atrasos por faltantes (copian el registro previo) y reclamos post-cierre.
+- **Proceso:** Digitalizar partes diarios manuscritos (`SFI-PD-001`) hacia un flujo de **3 etapas en Excel** (`Parte_Digitalizado` → planilla de 23 columnas `CAR_MNG_PARTES_DIARIOS` → resumen `VARIABLES`) y CSV validado (`16 al 15`).
+- **Empresa:** Empresa de Servicios Petroleros — RRHH / Mantenimiento (personal de convenio y petrolero jerárquico; Jefes y Gerentes operan en un sistema aparte).
+- **Quién lo hace hoy:** **Operario → Supervisor / Jefe de Área → Data Entry (RRHH)** cargando manualmente en Meta4 (el sistema solo exporta planillas `Export`; hoy no hay carga masiva sin TI).
+- **Problema actual:** El papel solo tiene **1%–2%** de error de origen, pero Data Entry tipea a mano **~400 partes/mes** en el distrito piloto (**~700/mes** entre dos distritos), insumiendo **10 días hábiles × 10 hs efectivas (100 hs/mes · 4 partes/hora · 15 min/parte)**, con errores de carga y copias ciegas ante faltantes.
 
 ### 1.2 Por qué es un caso viable
 
 | # | Requisito | Cómo se cumple en este caso |
 | --- | --- | --- |
-| 1 | Proceso repetitivo hecho a mano hoy. | Data Entry tipea a mano **500 legajos cada 15 días** en Meta4 (23 columnas diarias). |
-| 2 | Entrevista a persona real que lo ejecuta. | Entrevista realizada el `06/12/2026` al **Gerente de Mantenimiento** + consulta a RRHH / Data Entry. |
-| 3 | Documentos consultables por el asistente. | Reglas de convenio: franjas `08–20` / `20–08`, feriados `100%`, diagramas `14×7`/`10×5`/`8×4`, `"permanencia"` `7×7` y viandas (`1` / `2` / `2,5`). |
-| 4 | Acción sobre sistema aprobada por persona. | Exportación del **CSV de 23 columnas para Meta4**, bloqueada hasta aprobación del **Supervisor** o **Jefe de Área**. |
-| 5 | Dos roles con distinta visibilidad. | **Supervisor / Jefe de Área** (solo aprueba su equipo) vs. **Data Entry RRHH** (consolida e importa CSV sin exponer liquidación global). |
-| 6 | Medible hoy (tiempo, costo o errores). | Volumen fijo de **500 legajos/15 días**, **1%–2%** error en papel de origen y error predominante en la carga de Data Entry. |
-| 7 | Datos ficticios o anonimizados. | Partes `SFI-PD-001` sin nombres, legajos reales ni firmas visibles; validación con legajos sintéticos. |
-| 8 | Implementable en 10 semanas. | Piloto acotado a convenio/jerárquico usando la importación **CSV nativa de Meta4**, sin cambiar el papel en campo. |
+| 1 | Proceso repetitivo manual. | Data Entry carga a mano **400 partes/mes** en el distrito piloto (**100 hs/mes**, 4 partes/h). |
+| 2 | Entrevista real al ejecutor. | Entrevista (`06/12/2026`) y retrospectiva (`14/12/2026`) con el **PO / Gerente de Mantenimiento** + consulta RRHH. |
+| 3 | Documentos consultables. | Convenio y carga: `08–20`/`20–08`, `Fdo/FT`, `Franco Gozado`, `Desar/Perm`, `Traslado 10%/20%` y viandas (`1`/`2`/`2,5`). |
+| 4 | Acción aprobada por persona. | Emisión de **Excel `.xlsx` 3 hojas + CSV 23 col.** bloqueada hasta aprobación de **Supervisor** o **Jefe de Área**. |
+| 5 | Dos roles diferenciados. | **Supervisor / Jefe de Área** (solo su equipo) vs. **Data Entry RRHH** (emite `.xlsx`/CSV sin sueldos globales). |
+| 6 | Medible hoy. | **400 partes/mes** (`100 hs/mes`, `15 min/parte`), **1%–2%** error en papel vs. carga manual. |
+| 7 | Datos ficticios/anonimizados. | `SFI-PD-001` sin nombres, legajos ni logos reales (*San Francisco Internacional*, `EQ-101`). |
+| 8 | Viable en 10 semanas. | Piloto acotado al distrito con Excel 3 hojas + CSV, sin depender de TI. |
 
 ## 2. Relevamiento
 
-### 2.1 Entrevista
+> **Entrevista y Retrospectiva PO · Gerente de Mantenimiento (con consulta a RRHH / Data Entry) · 06/12 y 14/12/2026** — Supervisa mantenimiento y el flujo de partes `SFI-PD-001` hacia aprobación de Jefatura y carga en Meta4.
 
-> **Gerente de Mantenimiento (con consulta operativa a RRHH / Data Entry) · 06/12/2026** — Supervisa mantenimiento y el flujo de partes quincenales `SFI-PD-001` (operarios y supervisores full time) hacia la aprobación de Jefatura de Área y la carga en Meta4.
+### 2.1 Hallazgos del relevamiento
 
-### 2.2 Hallazgos de la entrevista
+1. **Ritmo real medido (400 partes/mes · 100 hs/mes):** el distrito piloto procesa **~400 partes/mes** (**~700/mes** entre dos distritos) en **10 días hábiles × 10 hs** (**4 partes/h = 15 min/parte**); el error de papel es **1%–2%** frente al error predominante en Data Entry.
+2. **Restricción de TI y 3 Excel:** `Export` se descarga *desde* Meta4 (sin carga directa aún sin TI). El PO pidió: (1) grilla digital tipo carga, (2) planilla de 23 col. `CAR_MNG_PARTES_DIARIOS`, y (3) resumen de `VARIABLES`.
+3. **Vocabulario de carga y nómina:** pantalla (`Fdo/FT`, `Franco Gozado`, `Desar/Perm`, `Equipo`, `Viaje`), planilla 23 col. (`Adicional por Zona`, `Traslado`) y resumen (`Traslado Temporario 10%/20%`, `Horas Extras 50%/100%`, `Nocturnas 50%/100%`, `Feriado Nacional Pago`, `Hs Franco trabajado`).
+4. **Faltantes y simulaciones:** ante partes tardíos copian el registro previo; el sistema debe alertar sin copiar a ciegas, enrutar supervisores al Jefe de Área y parametrizar bonos.
 
-1. **Error predominante en Data Entry (500 legajos/15 días):** aunque Meta4 soporta **CSV**, Data Entry carga todo a mano; el error de origen en papel es solo **1%–2%**, mientras el grueso de los errores ocurre al tipear en Meta4.
-2. **Retroceso y copia ciega ante faltantes:** si llegan partes tarde o incompletos, Data Entry frena el cierre y copia el registro previo; las horas extra omitidas no se rectifican sin reclamo formal ante RRHH.
-3. **Reglas mixtas de grilla `X`, diagramas y texto libre:** diurno `08–20 hs` común vs. nocturno `20–08 hs` bonificado; feriados `100%`; viandas (`8 hs → 1`, `>10/12 hs → 2`, `Des/Mer → 0,5`); y `7×7` o `"permanencia"` en *Observaciones* con bono exclusivo (acumulable con nocturnas) y `2,5` viandas.
-4. **Cadena de aprobación y simulaciones:** los supervisores full time también cargan parte revisado por el **Jefe de Área** (Jefes y Gerentes usan otro sistema). RRHH pide parametrizar bonificaciones para simular escenarios.
-
-### 2.3 Mapa del proceso actual (7 pasos)
+### 2.2 Mapa del proceso actual (7 pasos)
 
 | Paso | Actividad | Responsable | Herramienta / Salida | Cuello |
 | --- | --- | --- | --- | --- |
-| 1 | Marcar cruces `X` (o `FRANCO`) y novedades (`"permanencia"`). | Operario / Supervisor | Formulario `SFI-PD-001` → Parte manuscrito | No |
-| 2 | Revisar y aprobar novedades (Jefe de Área revisa al Sup.). | Supervisor / Jefe de Área | Revisión en campo → Parte aprobado | No |
-| 3 | Digitalizar y enviar el lote quincenal a RRHH. | Supervisor / Jefe de Área | Foto / Escáner / Mail → Lote de 500 legajos | No |
-| 4 | Verificar faltantes; si faltan datos, retroceder o copiar previo. | Data Entry (RRHH) | Lote + historial Meta4 → Novedad resuelta | **Sí** |
-| 5 | Contar `X` (`08–20` vs. `20–08`), restar 8 hs y validar feriados. | Data Entry (RRHH) | Imagen + convenio → Horas normales/extras | **Sí** |
-| 6 | Calcular viandas (`1`/`2`/`2,5`) y bono `7×7` `"permanencia"`. | Data Entry (RRHH) | Observaciones + diagrama → Viandas y bonos | **Sí** |
-| 7 | Tipear 23 columnas a mano en Meta4 y atender reclamos. | Data Entry (RRHH) | Pantalla Meta4 → Liquidación cargada | **Sí** |
+| 1 | Marcar `X` (`FRANCO`) y novedades (`"permanencia"`). | Operario / Sup. | `SFI-PD-001` → Parte manuscrito | No |
+| 2 | Revisar y aprobar novedades (Jefe revisa al Sup.). | Sup. / Jefe Área | Revisión campo → Parte aprobado | No |
+| 3 | Digitalizar y enviar lote a RRHH. | Sup. / Jefe Área | Foto / Mail → Lote (~400/mes) | No |
+| 4 | Revisar faltantes o copiar período previo. | Data Entry RRHH | Historial → Novedad resuelta | **Sí** |
+| 5 | Clasificar `08–20`/`20–08`, `Fdo/FT`, `Desar/Perm`. | Data Entry RRHH | Convenio → Horas y categorías | **Sí** |
+| 6 | Calcular viandas (`1`/`2`/`2,5`) y adicionales. | Data Entry RRHH | Diagrama → Variables nómina | **Sí** |
+| 7 | Tipear en Meta4 (`4 partes/h`) y atender reclamos. | Data Entry RRHH | Sistema → Novedades cargadas | **Sí** |
 
-### 2.4 Cuello de botella y dato que lo respalda
+### 2.3 Cuello de botella y dato que lo respalda
 
-> **Pasos 4 a 7 (Data Entry en Meta4):** hoy se cargan a mano **500 legajos cada 15 días** celda por celda en lugar de importar CSV, con apenas **1%–2%** de error en papel de origen frente a una tasa de error predominante generada al tipear en Data Entry (*fuente: entrevista al Gerente de Mantenimiento y consulta a RRHH / Data Entry, 06/12/2026*).
+> **Pasos 4 a 7 (Data Entry):** procesar **~400 partes/mes** consume **10 días hábiles × 10 hs = 100 hs/mes** (**4 partes/h · 15 min/parte**), mientras el papel solo tiene **1%–2%** de error (*fuente: relevamiento y retrospectiva PO/RRHH, 06/12 y 14/12/2026*).
 
 ## 3. Historias de usuario
 
-### HU-01 · Revisión y aprobación de novedades (Supervisor / Jefe de Área)
+### HU-01 · Digitalización y aprobación de novedades (Supervisor / Jefe de Área)
 
-> **Como** Supervisor (para operarios) o Jefe de Área (para supervisores), **quiero** revisar los partes `SFI-PD-001` pre-procesados con alertas de faltantes y detección de `"permanencia"`, **para** aprobar o corregir novedades de mi equipo sin copiar registros previos a ciegas ni ver otros sectores.
+> **Como** Supervisor (de operarios) o Jefe de Área (de supervisores), **quiero** revisar los partes `SFI-PD-001` digitalizados con las categorías de carga (`Fdo/FT`, `Franco`, `Desar/Perm`, `Equipo`, `Viaje`) y alertas de faltantes, **para** aprobar novedades sin copiar períodos previos ni ver otros sectores.
 
-1. ¿Ante datos faltantes o cruces dudosas muestra el historial previo solo como alerta bloqueante sin autocompletar de forma definitiva? *(Sí / No)*
-2. ¿Detecta la marca `"permanencia"` en *Observaciones* o el diagrama `7×7` y enruta los partes de supervisores al Jefe de Área? *(Sí / No)*
-3. ¿Restringe la visibilidad de cada Supervisor o Jefe de Área exclusivamente a los legajos asignados a su sector? *(Sí / No)*
+1. ¿Ante faltantes o cruces tachadas marca `requiere_humano = True` con alerta sin autocompletar? *(Sí / No)*
+2. ¿Usa el vocabulario de carga y enruta partes de supervisores al Jefe de Área? *(Sí / No)*
+3. ¿Restringe la visibilidad de cada Supervisor o Jefe de Área únicamente a su sector? *(Sí / No)*
 
-### HU-02 · Consolidación y exportación CSV parametrizable (Data Entry RRHH)
+### HU-02 · Generación de Excel 3 hojas y CSV parametrizable (Data Entry RRHH)
 
-> **Como** Data Entry de RRHH, **quiero** generar un archivo CSV de 23 columnas compatible con Meta4 desde los partes aprobados aplicando reglas y bonificaciones configurables, **para** eliminar la carga manual celda por celda y simular escenarios antes del cierre.
+> **Como** Data Entry de RRHH, **quiero** emitir un Excel `.xlsx` de 3 hojas (`Parte_Digitalizado`, `Export` 23 col. `CAR_MNG_PARTES_DIARIOS` y `Resumen_Variables`) + CSV desde partes aprobados con reglas configurables, **para** eliminar la consolidación manual antes de escalar a TI.
 
-1. ¿Aplica las franjas `08–20` / `20–08`, feriados al `100%`, viandas (`1` / `2` / `2,5`) y permanencia `7×7` usando valores configurables? *(Sí / No)*
-2. ¿Bloquea la exportación al CSV de cualquier parte sin aprobación humana del Supervisor/Jefe o que falle la validación de campos obligatorios? *(Sí / No)*
-3. ¿Genera un archivo CSV con las 23 columnas exactas requeridas por la Pantalla de Carga de Meta4 listo para importar? *(Sí / No)*
+1. ¿Genera las 3 hojas (`Parte_Digitalizado`, `Export` 3 bloques/23 col. con `Adicional por Zona` y `Traslado`, `Resumen_Variables`) + CSV? *(Sí / No)*
+2. ¿Bloquea el `.xlsx`/CSV sin aprobación humana o ante fallo de validación Pydantic (`Salida`)? *(Sí / No)*
+3. ¿Calcula determinísticamente horas, feriados `100%`, viandas y adicionales mediante variables configurables? *(Sí / No)*
 
 ## 4. Medición
 
-| Tipo | KPI | Unidad | Valor actual | Meta | Método de medición |
+| Tipo | KPI | Unidad | Baseline | Meta | Medición |
 | --- | --- | --- | --- | --- | --- |
-| **Negocio 1** | Cobertura por CSV pre-validado en Meta4 | `% legajos por CSV` | `0%` (`500 legajos/15 días` cargados a mano) | `>=80%` (`>=400 legajos/15 días`) | Auditoría quincenal comparando legajos importados por CSV frente a carga manual en Meta4. |
-| **Negocio 2** | Tasa de error de carga en Meta4 | `% legajos con error` | `>2%` (`>10 legajos/15 días`, superior al `1%–2%` en papel; a calibrar en auditoría inicial) | `<1%` (`<5 legajos/15 días`) | Auditoría quincenal de reclamos y reliquidaciones post-cierre sobre los 500 legajos. |
-| **Técnico** | Exactitud de extracción (`X` / `"permanencia"`) y cálculo (23 col.) | `% celdas exactas` | `0%` automatizado (referencia manual medida sobre 50 partes anonimizados) | `>=95%` exactitud visual y `100%` en reglas de cálculo | Evaluación automática contra un conjunto de 50 partes anonimizados validado por RRHH. |
+| **Negocio 1** | Tiempo de carga | `min/parte` (`hs/mes`) | `15 min` (`4/h` · `100 hs/mes`, `400/mes`) | `<= 4 min` (`<= 27 hs/mes`, `-73%`) | Cronometraje tanda piloto (`~700/mes` en 2 distritos). |
+| **Negocio 2** | Tasa de error | `% partes` | `> 2%` (`> 8/mes`, vs. `1%–2%` papel) | `< 1%` (`< 4/mes`) | Auditoría `.xlsx`/CSV vs. control manual RRHH. |
+| **Técnico** | Calidad y costo | `%`, `ms`, `USD` | `0%` auto (`Gemma 4` local `$0.0`) | `>= 95%` visual, `100%` reglas, `<= 1` reintento | Evaluación `src/motor.py` (`50` partes). |
 
 ## 5. Alcance, riesgos y decisiones de diseño
 
@@ -87,31 +85,25 @@
 
 | Incluido | Fuera de alcance |
 | --- | --- |
-| Personal de convenio y petrolero jerárquico (`SFI-PD-001`, ciclo `16 al 15` hacia Meta4). | Jefes y Gerentes (sistema aparte) y app móvil en campo. |
-| Consulta de reglas, cálculo parametrizable (`08–20`/`20–08`, feriados `100%`, `7×7`, viandas `1`/`2`/`2,5`). | Liquidación monetaria de haberes, recibos o escritura directa sin CSV. |
-| Aprobación por Supervisor / Jefe de Área por sector y CSV de 23 col. con datos ficticios. | Importación automática sin aprobación humana o uso de PII real. |
+| Convenio y jerárquico (`SFI-PD-001`, ciclo `16–15`, `400/mes`). LLM local `$0`, motor determinístico y **Excel 3 hojas + CSV 23 col.** | Jefes/Gerentes (sistema aparte), app móvil y liquidación salarial. Integración directa a Meta4 (requiere TI). |
+| Aprobación por sector (`Supervisor` / `Jefe Área`) y datos sintéticos. | Uso de PII, nombres, legajos o logos reales. |
 
-### 5.2 Riesgos y mitigaciones (3 riesgos)
+### 5.2 Riesgos y mitigaciones
 
 | ID | Riesgo | Mitigación |
 | --- | --- | --- |
-| **R-01** | Partes tardíos o incompletos que induzcan a copiar a ciegas el período previo. | Mostrar el historial previo solo como sugerencia con alerta bloqueante hasta confirmación explícita. |
-| **R-02** | Omisión o mala lectura de `"permanencia"` manuscrita o cruces `X` tachadas. | Cruzar lectura visual de la imagen con el diagrama `7×7`, resaltar el texto y exigir revisión humana. |
-| **R-03** | Cambios en valores de bonos nocturnos, permanencia o viandas entre simulaciones. | Externalizar todas las bonificaciones y topes en parámetros editables sin modificar reglas fijas. |
+| **R-01** | Partes tardíos, cruces tachadas o ilegibles. | `confianza < 0.8` → `requiere_humano = True`, detalle de campos y 1 reintento. |
+| **R-02** | Dependencia de TI para importar en Meta4. | Entregar valor inmediato con **3 hojas Excel + CSV** validado para presentar a TI. |
+| **R-03** | Cambios en `Desarraigo`, `Traslado 10%/20%` o viandas. | Parámetros editables en `ConfigReglasLiquidacion` y cálculo en Python determinístico. |
 
 ### 5.3 Matriz de valor contra viabilidad (3 alternativas)
 
 | Alternativa | Descripción | Valor / Viabilidad (10 sem.) | Cuadrante | ¿Elegida? |
 | --- | --- | --- | --- | --- |
-| **Alt. 1 · App móvil en campo** | Reemplazar el parte en papel por carga desde celular. | Alto valor / Baja viabilidad: la firma en papel tiene mayor fuerza legal que un check en app si se declaran horas de más. | Proyecto Estratégico | No |
-| **Alt. 2 · Asistente + reglas configurables + CSV** | Leer `SFI-PD-001`, aplicar reglas configurables, aprobar y exportar CSV. | Alto valor / Alta viabilidad: ataca error en 500 legajos/15 días, usa CSV nativo de Meta4 y conserva la firma física. | Quick Win | **Sí** |
-| **Alt. 3 · OCR rígido sin IA** | Plantilla fija por coordenadas y macros de Excel. | Bajo valor / Baja viabilidad: falla ante tachaduras, `"permanencia"` en texto libre y reglas variables. | Tarea de Relleno (Descartar) | No |
+| **Alt. 1 · App móvil** | Reemplazar papel por carga en celular. | Alto valor / Baja viabilidad: resistencia operativa y menor fuerza legal que firma física. | Estratégico | No |
+| **Alt. 2 · LLM + Excel 3 hojas/CSV** | Digitalizar `SFI-PD-001`, validar HITL y emitir `.xlsx` + CSV. | Alto valor / Alta viabilidad: ataca `100 hs/mes` sin esperar a TI y alinea formato Meta4. | Quick Win | **Sí** |
+| **Alt. 3 · OCR rígido** | Plantilla fija y macros de Excel. | Bajo valor / Baja viabilidad: falla con tachaduras, texto libre y reglas variables. | Descartar | No |
 
 ### 5.4 Por qué elegimos esta alternativa y decisiones de diseño
 
-Se elige la **Alternativa 2 (Quick Win)** porque aprovecha que **Meta4 ya admite importación CSV**, ataca el cuello de botella real (carga manual de Data Entry sobre **500 legajos/15 días**) y conserva la firma manuscrita en papel —que ofrece mayor respaldo legal que un check en una app móvil ante disputas por horas declaradas de más.
-
-- **Reglas consultables:** repositorio con normativa de convenio, diagramas y viandas.
-- **Cálculo parametrizable:** variables editables para simular bonificaciones sin tocar la lógica fija.
-- **Aprobación diferenciada:** validación humana obligatoria de Supervisor o Jefe de Área antes del CSV.
-- **Exclusión explícita:** Jefes y Gerentes quedan fuera por operar en un sistema distinto.
+Se elige la **Alt. 2 (Quick Win)** porque reduce el cuello real (**100 hs/mes en 400 partes/mes**) entregando los **3 Excel exactos del negocio** sin depender de TI y conservando la firma física. Combina **LLM local (`ai/gemma4`, `$0`) o cloud intercambiable** (`src/motor.py`), **cálculo determinístico** en Python y **bloqueo HITL** previo a exportar.

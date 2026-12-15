@@ -6,7 +6,7 @@
   // Testing con pytest
   "python.testing.pytestEnabled": true,
   "python.testing.unittestEnabled": false,
-  "python.testing.pytestArgs": ["practice"],
+  "python.testing.pytestArgs": ["tests"],
 
   // Formateo y linting limpio
   "editor.formatOnSave": true,
